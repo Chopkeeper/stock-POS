@@ -31,6 +31,12 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, onClos
   const [reason, setReason] = useState<string>('');
   const [department, setDepartment] = useState<DepartmentName | ''>('');
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [confirmationDetails, setConfirmationDetails] = useState<{
+    action: 'add' | 'withdraw';
+    quantity: number;
+    reason?: string;
+    department?: DepartmentName;
+  } | null>(null);
 
   const handleQuantityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseInt(e.target.value, 10);
@@ -38,8 +44,7 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, onClos
   };
 
   const handleAddStock = () => {
-    onUpdateStock(product.id, quantity);
-    onClose();
+    setConfirmationDetails({ action: 'add', quantity });
   };
 
   const handleRemoveStock = () => {
@@ -51,8 +56,23 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, onClos
       alert('กรุณาเลือกจุดเบิก');
       return;
     }
-    onUpdateStock(product.id, -quantity, reason, department);
+    setConfirmationDetails({ action: 'withdraw', quantity, reason, department });
+  };
+  
+  const handleConfirmStockUpdate = () => {
+    if (!confirmationDetails) return;
+
+    const { action, quantity, reason, department } = confirmationDetails;
+    const change = action === 'add' ? quantity : -quantity;
+    
+    onUpdateStock(product.id, change, reason, department);
+
+    setConfirmationDetails(null);
     onClose();
+  };
+  
+  const handleCancelStockUpdate = () => {
+      setConfirmationDetails(null);
   };
 
   const handleDeleteConfirm = (deleteReason: string) => {
@@ -72,6 +92,38 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, onClos
           onClick={(e) => e.stopPropagation()}
         >
           <div className="relative p-6">
+            {confirmationDetails && (
+              <div className="absolute inset-0 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm flex justify-center items-center z-10 rounded-2xl p-4">
+                <div className="bg-white dark:bg-gray-700 p-6 rounded-lg shadow-xl text-center w-full max-w-xs animate-modal-enter">
+                  <h3 className="text-lg font-bold mb-2 text-gray-900 dark:text-white">
+                    {confirmationDetails.action === 'add' ? 'ยืนยันการเพิ่มสต็อก' : 'ยืนยันการเบิกสินค้า'}
+                  </h3>
+                  <p className="mb-6 text-sm text-gray-600 dark:text-gray-300">
+                    คุณต้องการ{confirmationDetails.action === 'add' ? 'เพิ่ม' : 'เบิก'} <strong className="text-gray-800 dark:text-gray-100">{product.name}</strong><br />
+                    จำนวน <span className="font-bold text-indigo-600 dark:text-indigo-400">{confirmationDetails.quantity}</span> ชิ้น ใช่หรือไม่?
+                  </p>
+                  <div className="flex justify-center gap-3">
+                    <button 
+                        onClick={handleCancelStockUpdate} 
+                        className="px-4 py-2 w-full rounded-md text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-400 dark:focus:ring-offset-gray-700"
+                    >
+                      ยกเลิก
+                    </button>
+                    <button 
+                        onClick={handleConfirmStockUpdate} 
+                        className={`px-4 py-2 w-full rounded-md text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-700 ${
+                            confirmationDetails.action === 'add' 
+                            ? 'bg-green-600 hover:bg-green-700 focus:ring-green-500' 
+                            : 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
+                        }`}
+                    >
+                      ยืนยัน
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <button
               onClick={onClose}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition"
