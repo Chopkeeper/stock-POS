@@ -1,18 +1,65 @@
-import { useState, useCallback } from 'react';
-import type { Product, DepartmentName, Transaction } from '../types';
+import { useState, useCallback, useEffect } from 'react';
+import type { Product, NewProductData, Transaction, DepartmentName, TransactionType } from '../types';
+import { v4 as uuidv4 } from 'uuid';
 
-const initialProducts: Product[] = [
-  { id: '1', name: 'กระดาษ A4 Double A', barcode: '8851959130002', quantity: 150, imageUrl: 'https://picsum.photos/seed/paper/400/400', category: 'อุปกรณ์สิ้นเปลือง' },
-  { id: '2', name: 'เมาส์ Logitech M185', barcode: '097855088362', quantity: 80, imageUrl: 'https://picsum.photos/seed/mouse/400/400', category: 'วัสดุคอมพิวเตอร์' },
-  { id: '3', name: 'คีย์บอร์ด Dell KB216', barcode: '5397063760334', quantity: 120, imageUrl: 'https://picsum.photos/seed/keyboard/400/400', category: 'วัสดุคอมพิวเตอร์' },
-  { id: '4', name: 'เครื่องปริ้นเตอร์ HP Ink Tank 315', barcode: '190781845814', quantity: 15, imageUrl: 'https://picsum.photos/seed/printer/400/400', category: 'ปริ้นเตอร์' },
-  { id: '5', name: 'หมึกพิมพ์ HP 682 Black', barcode: '194850811903', quantity: 60, imageUrl: 'https://picsum.photos/seed/ink/400/400', category: 'อุปกรณ์สิ้นเปลือง' },
-  { id: '6', name: 'สาย HDMI 2m', barcode: '8850026000257', quantity: 200, imageUrl: 'https://picsum.photos/seed/hdmi/400/400', category: 'วัสดุคอมพิวเตอร์' },
+const getInitialState = <T,>(key: string, defaultValue: T): T => {
+    try {
+        const storedValue = localStorage.getItem(key);
+        if (storedValue) {
+            return JSON.parse(storedValue);
+        }
+    } catch (error) {
+        console.error(`Error reading from localStorage for key "${key}":`, error);
+    }
+    return defaultValue;
+};
+
+const defaultProducts: Product[] = [
+    { id: '1', name: 'กระดาษ A4 Double A', barcode: '8851959130002', quantity: 150, category: 'อุปกรณ์สิ้นเปลือง', imageUrl: 'https://picsum.photos/seed/paper/400/400' },
+    { id: '2', name: 'เมาส์ Logitech M185', barcode: '097855088362', quantity: 80, category: 'วัสดุคอมพิวเตอร์', imageUrl: 'https://picsum.photos/seed/mouse/400/400' },
+    { id: '3', name: 'คีย์บอร์ด Dell KB216', barcode: '5397063760334', quantity: 120, category: 'วัสดุคอมพิวเตอร์', imageUrl: 'https://picsum.photos/seed/keyboard/400/400' },
 ];
 
 export const useInventory = () => {
-  const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [products, setProducts] = useState<Product[]>(() => getInitialState('inventory_products', defaultProducts));
+  const [transactions, setTransactions] = useState<Transaction[]>(() => getInitialState('inventory_transactions', []));
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('inventory_products', JSON.stringify(products));
+    } catch (error) {
+      console.error('Failed to save products to localStorage:', error);
+    }
+  }, [products]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('inventory_transactions', JSON.stringify(transactions));
+    } catch (error) {
+      console.error('Failed to save transactions to localStorage:', error);
+    }
+  }, [transactions]);
+  
+  const logTransaction = useCallback((
+    productId: string, 
+    productName: string, 
+    type: TransactionType, 
+    quantity: number, 
+    reason?: string, 
+    department?: DepartmentName
+  ) => {
+    const newTransaction: Transaction = {
+      id: uuidv4(),
+      productId,
+      productName,
+      type,
+      quantity,
+      reason,
+      department,
+      timestamp: new Date().toISOString(),
+    };
+    setTransactions(prev => [newTransaction, ...prev]);
+  }, []);
 
   const findProductByBarcode = useCallback((barcode: string): Product | undefined => {
     return products.find(p => p.barcode === barcode);
@@ -22,55 +69,46 @@ export const useInventory = () => {
     return products.find(p => p.id === id);
   }, [products]);
 
-  const logTransaction = useCallback((product: Product, type: 'add' | 'withdraw' | 'delete', quantity: number, reason?: string, department?: DepartmentName) => {
-    const newTransaction: Transaction = {
-        id: String(Date.now() + Math.random()),
-        productId: product.id,
-        productName: product.name,
-        type,
-        quantity,
-        reason,
-        department,
-        timestamp: new Date().toISOString(),
-    };
-    setTransactions(prev => [...prev, newTransaction]);
-    console.log(`Transaction Logged:`, newTransaction);
-  }, []);
-
-
   const updateStock = useCallback((productId: string, change: number, reason?: string, department?: DepartmentName) => {
-    const product = products.find(p => p.id === productId);
-    if (!product) return;
-    
-    const type = change > 0 ? 'add' : 'withdraw';
-    const quantity = Math.abs(change);
+    setProducts(prevProducts => {
+        const productIndex = prevProducts.findIndex(p => p.id === productId);
+        if (productIndex === -1) return prevProducts;
 
-    logTransaction(product, type, quantity, reason, department);
+        const product = prevProducts[productIndex];
+        const newQuantity = product.quantity + change;
+        if (newQuantity < 0) {
+            alert('Insufficient stock!');
+            return prevProducts;
+        }
 
-    setProducts(prevProducts =>
-      prevProducts.map(p =>
-        p.id === productId ? { ...p, quantity: Math.max(0, p.quantity + change) } : p
-      )
-    );
-  }, [products, logTransaction]);
+        const updatedProduct = { ...product, quantity: newQuantity };
+        const newProducts = [...prevProducts];
+        newProducts[productIndex] = updatedProduct;
 
-  const addProduct = useCallback((newProductData: Omit<Product, 'id'>) => {
-      const newProduct: Product = {
-          id: String(Date.now() + Math.random()),
-          ...newProductData,
-      };
-      setProducts(prevProducts => [...prevProducts, newProduct]);
-      logTransaction(newProduct, 'add', newProduct.quantity);
-      console.log('เพิ่มสินค้าใหม่:', newProduct);
+        const type = change > 0 ? 'add' : 'withdraw';
+        logTransaction(productId, product.name, type, Math.abs(change), reason, department);
+
+        return newProducts;
+    });
+  }, [logTransaction]);
+
+  const addProduct = useCallback((newProductData: NewProductData) => {
+    const newProduct: Product = {
+      id: uuidv4(),
+      ...newProductData,
+      quantity: Number(newProductData.quantity) || 0,
+      imageUrl: newProductData.imageUrl || `https://picsum.photos/seed/${encodeURIComponent(newProductData.name)}/400/400`,
+    };
+    setProducts(prev => [newProduct, ...prev]);
+    logTransaction(newProduct.id, newProduct.name, 'add', newProduct.quantity);
   }, [logTransaction]);
 
   const deleteProduct = useCallback((productId: string, reason: string) => {
     const productToDelete = products.find(p => p.id === productId);
-    if (!productToDelete) return;
-
-    logTransaction(productToDelete, 'delete', productToDelete.quantity, reason);
-    setProducts(prevProducts => prevProducts.filter(p => p.id !== productId));
-    console.log(`ลบสินค้า: ${productToDelete.name} ด้วยเหตุผล: ${reason}`);
+    if (productToDelete) {
+        logTransaction(productId, productToDelete.name, 'delete', productToDelete.quantity, reason);
+        setProducts(prev => prev.filter(p => p.id !== productId));
+    }
   }, [products, logTransaction]);
 
   return { products, transactions, findProductByBarcode, updateStock, getProductById, addProduct, deleteProduct };

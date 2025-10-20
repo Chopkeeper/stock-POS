@@ -1,6 +1,5 @@
-
 import React from 'react';
-import { BoxIcon } from './Icon';
+import { BoxIcon, GitHubIcon } from './Icon';
 
 const Header: React.FC = () => {
   return (
@@ -14,6 +13,15 @@ const Header: React.FC = () => {
             ระบบจัดการสต็อกสินค้า
           </h1>
         </div>
+        <a 
+          href="#github-repo" // TODO: Replace with your actual GitHub repository URL
+          target="_blank" 
+          rel="noopener noreferrer"
+          className="text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white transition-colors"
+          aria-label="View source on GitHub"
+        >
+          <GitHubIcon className="h-7 w-7" />
+        </a>
       </div>
     </header>
   );
