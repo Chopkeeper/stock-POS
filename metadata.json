@@ -1,0 +1,7 @@
+{
+  "name": "POS Inventory Management",
+  "description": "A Point of Sale (POS) system for inventory management. It allows users to add or remove stock by scanning barcodes/QR codes via a phone camera or an external scanner.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
